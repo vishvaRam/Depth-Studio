@@ -15,6 +15,11 @@ ENV UV_PYTHON=python3.12 \
     MAX_UPLOAD_BYTES=62914560 \
     MAX_INFERENCE_SIDE=2048
 
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 COPY . .
