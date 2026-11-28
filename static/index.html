@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en" class="h-full [color-scheme:dark]">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Depth Studio · Depth Pro 2</title>
+  <meta name="description" content="Turn any photo into a portrait-mode shot. Depth Pro 2 estimates metric depth locally, keeping your subject sharp while the background melts away." />
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            accent: { 300: '#7dd3fc', 400: '#38bdf8', 500: '#0ea5e9', 600: '#0284c7' },
+            ink: { 950: '#070b12', 900: '#0a0f1a', 850: '#0b1220', 800: '#111827' }
+          },
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'Helvetica Neue', 'Arial', 'sans-serif']
+          },
+          boxShadow: { glow: '0 0 50px -12px rgba(56,189,248,0.45)' },
+          keyframes: {
+            'toast-in': {
+              '0%': { opacity: '0', transform: 'translateY(8px) scale(.98)' },
+              '100%': { opacity: '1', transform: 'translateY(0) scale(1)' }
+            },
+            'toast-out': {
+              '0%': { opacity: '1', transform: 'translateY(0) scale(1)' },
+              '100%': { opacity: '0', transform: 'translateY(8px) scale(.98)' }
+            }
+          },
+          animation: {
+            'toast-in': 'toast-in .2s ease-out',
+            'toast-out': 'toast-out .2s ease-in forwards'
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="min-h-full bg-ink-950 font-sans text-slate-200 antialiased">
+  <div class="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(1200px_600px_at_15%_-10%,rgba(56,189,248,0.10),transparent_60%),radial-gradient(1000px_500px_at_85%_0%,rgba(129,140,248,0.08),transparent_55%)]" aria-hidden="true"></div>
+
+  <header class="sticky top-0 z-30 border-b border-white/5 bg-ink-950/80 backdrop-blur-xl">
+    <div class="mx-auto flex max-w-[1800px] items-center gap-3 px-4 py-3 lg:px-6">
+      <button id="history-toggle" type="button" class="grid h-8 w-8 place-items-center rounded-[10px] text-slate-400 transition hover:bg-white/5 hover:text-white lg:hidden" aria-label="Open history">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+
+      <a href="/" class="flex items-center gap-3">
+        <span class="grid h-[38px] w-[38px] place-items-center rounded-xl border border-sky-300/20 bg-gradient-to-b from-sky-400/25 to-sky-400/0 text-sky-300 shadow-glow" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+            <circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/>
+            <circle cx="12" cy="12" r="7.2" opacity=".55"/>
+            <circle cx="12" cy="12" r="10.4" opacity=".25"/>
+          </svg>
+        </span>
+        <span class="leading-tight">
+          <span class="block text-[15px] font-semibold tracking-tight text-white">Depth Studio</span>
+          <span class="hidden text-[11px] text-slate-500 sm:block">Depth Pro 2 · subject-aware bokeh</span>
+        </span>
+      </a>
+
+      <div class="ml-auto flex items-center gap-2">
+        <span id="device-badge" class="hidden items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[11px] text-slate-400 md:flex">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6v6H9z"/></svg>
+          <span id="device-name">Checking device…</span>
+        </span>
+
+        <button id="model-button" type="button" class="group flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[11px] font-medium text-slate-300 transition hover:border-sky-400/40 hover:bg-sky-400/10 hover:text-white">
+          <span id="model-dot" class="h-[7px] w-[7px] rounded-full bg-slate-500 shadow-[0_0_0_3px_rgba(255,255,255,0.06)]"></span>
+          <span id="model-chip-label">Loading…</span>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="text-slate-500 transition group-hover:text-sky-300"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div id="sidebar-scrim" class="fixed inset-0 z-30 hidden bg-black/60 backdrop-blur-sm lg:hidden"></div>
+
+  <main class="mx-auto flex w-full max-w-[1800px] gap-5 px-4 pb-10 pt-5 lg:px-6">
+    <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 w-[302px] -translate-x-full border-r border-white/5 bg-ink-900 transition-transform duration-300 lg:static lg:z-0 lg:w-[286px] lg:shrink-0 lg:translate-x-0 lg:border-0 lg:bg-transparent">
+      <div class="flex h-full flex-col px-3 py-4 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh_-_100px)] lg:px-0">
+        <div class="flex items-center justify-between px-2">
+          <div class="flex items-center gap-2">
+            <h2 class="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">History</h2>
+            <span id="history-count" class="rounded-full bg-white/5 px-2 py-0.5 text-[10px] font-medium text-slate-400">0</span>
+          </div>
+          <div class="flex items-center gap-1">
+            <button id="clear-history" type="button" class="grid h-8 w-8 place-items-center rounded-[10px] text-slate-400 transition hover:bg-white/5 hover:text-white" title="Clear history" aria-label="Clear history">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"/></svg>
+            </button>
+            <button id="close-sidebar" type="button" class="grid h-8 w-8 place-items-center rounded-[10px] text-slate-400 transition hover:bg-white/5 hover:text-white lg:hidden" title="Close" aria-label="Close history">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <button id="new-image" type="button" class="mt-3 flex items-center justify-center gap-2 rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-3 py-2.5 text-xs font-medium text-slate-300 transition hover:border-sky-400/50 hover:bg-sky-400/[0.06] hover:text-white">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          New image
+        </button>
+
+        <div id="history-list" class="mt-3 flex-1 space-y-1.5 overflow-y-auto pb-2"></div>
+      </div>
+    </aside>
+
+    <section class="min-w-0 flex-1">
+      <!-- empty state -->
+      <div id="empty-state" class="flex min-h-[calc(100vh_-_140px)] items-center justify-center">
+        <div class="relative w-full max-w-3xl">
+          <div id="dropzone" class="group relative cursor-pointer overflow-hidden rounded-3xl border border-dashed border-white/10 bg-white/[0.02] px-6 py-14 text-center transition duration-300 hover:border-sky-400/50 hover:bg-white/[0.035] sm:px-12 sm:py-20" role="button" tabindex="0" aria-label="Choose or drop an image">
+            <div class="pointer-events-none absolute -inset-x-10 -top-40 h-80 bg-[radial-gradient(closest-side,rgba(56,189,248,0.18),transparent)] opacity-70 blur-2xl transition-opacity duration-300 group-hover:opacity-100" aria-hidden="true"></div>
+            <div class="relative">
+              <span class="mx-auto grid h-16 w-16 place-items-center rounded-2xl border border-white/10 bg-gradient-to-b from-sky-400/20 to-transparent text-sky-300 shadow-glow">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0 4 4m-4-4L8 8"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+              </span>
+              <h1 class="mt-6 text-balance text-2xl font-semibold tracking-tight text-white sm:text-3xl">Drop a photo to blur its background</h1>
+              <p class="mx-auto mt-3 max-w-md text-sm leading-relaxed text-slate-400">
+                Depth Pro 2 estimates metric depth right here on your machine. Your subject stays sharp while the background melts into creamy bokeh.
+              </p>
+              <div class="mt-7 flex flex-wrap items-center justify-center gap-3">
+                <span class="pointer-events-none inline-flex items-center gap-2 rounded-xl border border-sky-300/60 bg-gradient-to-b from-sky-300 to-sky-400 px-4 py-2.5 text-[13px] font-semibold text-[#06121c] shadow-[0_12px_30px_-12px_rgba(56,189,248,0.65)]">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 16l4.5-4.5a2 2 0 0 1 2.8 0L16 16"/><circle cx="15.5" cy="8.5" r="1.5"/><rect x="3" y="4" width="18" height="16" rx="3"/></svg>
+                  Choose image
+                </span>
+                <span class="text-xs text-slate-500">or drag &amp; drop</span>
+              </div>
+              <p class="mt-5 text-[11px] uppercase tracking-[0.18em] text-slate-600">JPG · PNG · WebP · HEIC · up to 60 MB</p>
+            </div>
+          </div>
+
+          <div id="dropzone-lock" class="mt-3 hidden items-center justify-between gap-3 rounded-2xl border border-amber-400/20 bg-amber-400/[0.06] px-4 py-3 text-xs text-amber-200/90">
+            <span id="dropzone-lock-text" class="flex items-center gap-2">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 9v4m0 4h.01"/><path d="M10.3 4.3 2.5 18a2 2 0 0 0 1.7 3h15.6a2 2 0 0 0 1.7-3L13.7 4.3a2 2 0 0 0-3.4 0Z"/></svg>
+              A depth model needs to be downloaded before you can edit.
+            </span>
+            <button type="button" data-open-models class="shrink-0 rounded-lg border border-amber-300/30 bg-amber-300/10 px-3 py-1.5 font-medium text-amber-100 transition hover:bg-amber-300/20">Choose model</button>
+          </div>
+
+          <div id="upload-state" class="absolute inset-0 z-20 hidden flex flex-col items-center justify-center gap-4 rounded-3xl border border-white/10 bg-ink-950/90 backdrop-blur-md">
+            <div class="h-9 w-9 animate-spin rounded-full border-2 border-white/20 border-t-sky-400"></div>
+            <p id="upload-status" class="text-sm font-medium text-slate-200">Uploading image…</p>
+            <div class="h-1.5 w-64 overflow-hidden rounded-full bg-white/10">
+              <div id="upload-bar" class="h-full w-0 rounded-full bg-gradient-to-r from-sky-400 to-sky-300 shadow-[0_0_12px_rgba(56,189,248,0.6)] transition-[width] duration-300"></div>
+            </div>
+            <p id="upload-hint" class="text-[11px] text-slate-500">Preparing</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- viewer -->
+      <div id="viewer" class="hidden">
+        <div class="rounded-3xl border border-white/5 bg-white/[0.02] p-3 sm:p-4">
+          <div class="flex flex-wrap items-start justify-between gap-3 px-1 pb-3">
+            <div class="min-w-0">
+              <h1 id="job-name" class="truncate text-sm font-semibold text-white">image.jpg</h1>
+              <p id="job-meta" class="mt-0.5 text-[11px] text-slate-500">—</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <div class="inline-flex gap-0.5 rounded-[11px] border border-white/10 bg-white/[0.03] p-[3px]" role="tablist" aria-label="Preview mode">
+                <button type="button" data-view="result" role="tab" aria-selected="true" class="rounded-lg px-2.5 py-1 text-[11px] font-medium text-slate-400 transition hover:text-slate-200 aria-selected:bg-gradient-to-b aria-selected:from-sky-200 aria-selected:to-sky-300 aria-selected:text-[#04121c] aria-selected:shadow-[0_6px_16px_-8px_rgba(56,189,248,0.9)]">Result</button>
+                <button type="button" data-view="depth" role="tab" aria-selected="false" class="rounded-lg px-2.5 py-1 text-[11px] font-medium text-slate-400 transition hover:text-slate-200 aria-selected:bg-gradient-to-b aria-selected:from-sky-200 aria-selected:to-sky-300 aria-selected:text-[#04121c] aria-selected:shadow-[0_6px_16px_-8px_rgba(56,189,248,0.9)]">Depth</button>
+                <button type="button" data-view="mask" role="tab" aria-selected="false" class="rounded-lg px-2.5 py-1 text-[11px] font-medium text-slate-400 transition hover:text-slate-200 aria-selected:bg-gradient-to-b aria-selected:from-sky-200 aria-selected:to-sky-300 aria-selected:text-[#04121c] aria-selected:shadow-[0_6px_16px_-8px_rgba(56,189,248,0.9)]">Mask</button>
+              </div>
+              <button id="open-models-small" type="button" class="grid h-8 w-8 place-items-center rounded-[10px] text-slate-400 transition hover:bg-white/5 hover:text-white" title="Change model" aria-label="Change model">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3 7.5 12 12l9-4.5L12 3Z"/><path d="m3 12.5 9 4.5 9-4.5"/><path d="m3 17 9 4.5 9-4.5"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div id="stage" class="flex h-[66vh] max-h-[680px] min-h-[240px] items-center justify-center max-sm:h-[48vh] max-sm:min-h-[200px]">
+            <div id="compare" class="relative mx-auto select-none overflow-hidden rounded-[18px] bg-[#04070c] shadow-[0_40px_90px_-40px_rgba(0,0,0,0.95),0_0_0_1px_rgba(255,255,255,0.04)] [touch-action:none]" style="--split:50%">
+              <img id="compare-before" class="pointer-events-none absolute inset-0 h-full w-full select-none object-cover [-webkit-user-drag:none]" alt="Original photo" />
+              <div id="compare-after" class="absolute inset-0" style="clip-path: inset(0 0 0 var(--split)); -webkit-clip-path: inset(0 0 0 var(--split))">
+                <img id="compare-result" class="pointer-events-none absolute inset-0 h-full w-full select-none object-cover [-webkit-user-drag:none]" alt="Bokeh result" decoding="async" />
+              </div>
+              <div id="render-indicator" class="pointer-events-none absolute bottom-3 left-1/2 hidden -translate-x-1/2 items-center gap-2 rounded-full border border-white/10 bg-[#04080e]/70 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-200 backdrop-blur">
+                <span class="h-2.5 w-2.5 animate-spin rounded-full border border-white/25 border-t-sky-300"></span>
+                Rendering
+              </div>
+              <div id="compare-handle" class="absolute top-0 bottom-0 w-[2px] cursor-ew-resize bg-white/80 shadow-[0_0_14px_rgba(255,255,255,0.55)] outline-none focus-visible:bg-sky-300" role="separator" aria-label="Before and after divider" tabindex="0" style="left:50%">
+                <span class="absolute left-1/2 top-1/2 grid h-10 w-10 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-white/30 bg-[#080d16]/80 text-slate-100 shadow-[0_10px_24px_-8px_rgba(0,0,0,0.8)] backdrop-blur">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 7-5 5 5 5"/><path d="m15 7 5 5-5 5"/></svg>
+                </span>
+              </div>
+              <span class="pointer-events-none absolute left-3 top-3 rounded-full border border-white/10 bg-[#04080e]/60 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-200 backdrop-blur">Before</span>
+              <span id="after-badge" class="pointer-events-none absolute right-3 top-3 rounded-full border border-white/10 bg-[#04080e]/60 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-200 backdrop-blur">After</span>
+            </div>
+          </div>
+
+          <div class="mt-4 grid gap-4 px-1 pb-1 lg:grid-cols-[1fr_auto] lg:items-end">
+            <div class="grid gap-4 sm:grid-cols-3">
+              <label class="block">
+                <span class="mb-2 flex items-center justify-between text-[11px] font-medium text-slate-400">
+                  <span>Background blur</span><span id="blur-value" class="tabular-nums text-sky-300">55%</span>
+                </span>
+                <input id="blur-slider" type="range" min="0" max="100" step="1" value="55" class="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/10 outline-none transition-shadow focus-visible:shadow-[0_0_0_3px_rgba(56,189,248,0.25)] [&::-webkit-slider-thumb]:h-[17px] [&::-webkit-slider-thumb]:w-[17px] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-sky-500 [&::-webkit-slider-thumb]:bg-sky-50 [&::-webkit-slider-thumb]:shadow-[0_0_0_4px_rgba(56,189,248,0.12),0_4px_12px_rgba(0,0,0,0.55)] [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-sky-500 [&::-moz-range-thumb]:bg-sky-50 [&::-moz-range-thumb]:shadow-[0_0_0_4px_rgba(56,189,248,0.12)] [&::-moz-range-track]:bg-transparent" />
+              </label>
+              <label class="block">
+                <span class="mb-2 flex items-center justify-between text-[11px] font-medium text-slate-400">
+                  <span>Subject coverage</span><span id="focus-value" class="tabular-nums text-sky-300">80%</span>
+                </span>
+                <input id="focus-slider" type="range" min="0" max="100" step="1" value="80" class="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/10 outline-none transition-shadow focus-visible:shadow-[0_0_0_3px_rgba(56,189,248,0.25)] [&::-webkit-slider-thumb]:h-[17px] [&::-webkit-slider-thumb]:w-[17px] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-sky-500 [&::-webkit-slider-thumb]:bg-sky-50 [&::-webkit-slider-thumb]:shadow-[0_0_0_4px_rgba(56,189,248,0.12),0_4px_12px_rgba(0,0,0,0.55)] [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-sky-500 [&::-moz-range-thumb]:bg-sky-50 [&::-moz-range-thumb]:shadow-[0_0_0_4px_rgba(56,189,248,0.12)] [&::-moz-range-track]:bg-transparent" />
+              </label>
+              <label class="block">
+                <span class="mb-2 flex items-center justify-between text-[11px] font-medium text-slate-400">
+                  <span>Edge softness</span><span id="feather-value" class="tabular-nums text-sky-300">0%</span>
+                </span>
+                <input id="feather-slider" type="range" min="0" max="100" step="1" value="0" class="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/10 outline-none transition-shadow focus-visible:shadow-[0_0_0_3px_rgba(56,189,248,0.25)] [&::-webkit-slider-thumb]:h-[17px] [&::-webkit-slider-thumb]:w-[17px] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-sky-500 [&::-webkit-slider-thumb]:bg-sky-50 [&::-webkit-slider-thumb]:shadow-[0_0_0_4px_rgba(56,189,248,0.12),0_4px_12px_rgba(0,0,0,0.55)] [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-sky-500 [&::-moz-range-thumb]:bg-sky-50 [&::-moz-range-thumb]:shadow-[0_0_0_4px_rgba(56,189,248,0.12)] [&::-moz-range-track]:bg-transparent" />
+              </label>
+            </div>
+
+            <div class="flex items-center gap-2 lg:justify-end">
+              <button id="reset-button" type="button" class="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-xs font-medium text-slate-300 transition hover:bg-white/[0.07] hover:text-white">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+                Reset
+              </button>
+              <a id="download-button" class="inline-flex items-center gap-2 rounded-xl border border-sky-300/60 bg-gradient-to-b from-sky-300 to-sky-400 px-4 py-2.5 text-[13px] font-semibold text-[#06121c] shadow-[0_12px_30px_-12px_rgba(56,189,248,0.65)] transition hover:-translate-y-px hover:brightness-105" href="#" download>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0 4-4m-4 4-4-4"/><path d="M5 20h14"/></svg>
+                Download
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <p class="mt-3 px-1 text-[11px] text-slate-600">
+          Depth and masks are computed locally. Adjust <span class="text-slate-500">Subject coverage</span> if parts of your subject get blurred, and <span class="text-slate-500">Edge softness</span> to make the change from sharp to blurred more gradual.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <!-- model modal -->
+  <div id="model-modal" class="fixed inset-0 z-50 hidden">
+    <div class="absolute inset-0 bg-black/70 backdrop-blur-sm" data-close-modal></div>
+    <div class="relative mx-auto mt-6 max-h-[92vh] w-[94vw] max-w-[980px] overflow-y-auto rounded-3xl border border-white/10 bg-ink-900 p-5 shadow-2xl sm:mt-12 sm:p-7">
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <h2 class="text-lg font-semibold tracking-tight text-white">Depth models</h2>
+          <p class="mt-1 text-xs text-slate-400">
+            Pick a checkpoint. Bigger models resolve finer edges but need more time and VRAM.
+          </p>
+          <p id="modal-device" class="mt-2 text-[11px] text-slate-500">—</p>
+        </div>
+        <button type="button" class="grid h-8 w-8 place-items-center rounded-[10px] text-slate-400 transition hover:bg-white/5 hover:text-white" data-close-modal aria-label="Close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+
+      <div id="model-grid" class="mt-5 grid gap-3 sm:grid-cols-2"></div>
+
+      <p class="mt-5 flex items-start gap-2 rounded-xl border border-white/5 bg-white/[0.02] px-3 py-2.5 text-[11px] leading-relaxed text-slate-500">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" class="mt-0.5 shrink-0"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>
+        Weights download from Hugging Face into <code class="rounded bg-white/5 px-1 py-0.5 text-slate-400">./Models</code>. Switching models unloads the previous one from memory, so downloads are the only slow part.
+      </p>
+    </div>
+  </div>
+
+  <div id="toasts" class="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-[90vw] max-w-[360px] flex-col gap-2"></div>
+
+  <input id="file-input" type="file" accept="image/*,.heic,.heif" class="hidden" />
+
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>

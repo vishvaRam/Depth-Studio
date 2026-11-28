@@ -1,0 +1,18 @@
+[project]
+name = "depth-pro"
+version = "0.1.0"
+description = "Depth-aware background blur studio powered by Apple Depth Pro 2"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "depth-pro-2",
+    "fastapi>=0.165.0",
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.5",
+    "python-dotenv>=1.0",
+    "python-multipart>=0.0.34",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[tool.uv.sources]
+depth-pro-2 = { git = "https://github.com/apple-aiml-research/ml-depth-pro-2" }
