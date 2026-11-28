@@ -1,143 +1,175 @@
 # Depth Studio
 
-A local FastAPI + Tailwind studio for **subject-aware background blur**, powered by
-[Apple Depth Pro 2](https://github.com/apple-aiml-research/ml-depth-pro-2). Upload a photo,
-Depth Pro 2 estimates metric depth, and the UI turns that depth into a soft subject mask so the
-background melts away while your subject stays razor sharp.
+Depth Studio is a local, browser-based portrait-mode studio. Upload a photo, and Apple Depth Pro 2 estimates metric depth on your machine; the web UI then renders depth-aware bokeh that keeps the near subject sharp while the background falls softly out of focus.
 
-![stack](https://img.shields.io/badge/FastAPI-0.165-009688) ![stack](https://img.shields.io/badge/Tailwind-CDN-38bdf8) ![stack](https://img.shields.io/badge/PyTorch-CUDA-ee4c2c)
+Everything that matters for editing — inference, masks, previews, and downloads — runs through the FastAPI server on your own computer. Model weights are downloaded from Hugging Face on first use.
 
 ## Features
 
-- **Depth-driven bokeh** — the preview is a real composite rendered by the server (downscaled
-  for speed, cached), so the on-screen result is the same code path as the downloaded file. The
-  blur ramps with distance instead of switching on at a threshold, so backgrounds melt
-  progressively the way the depth map does.
-- **Before/after comparison slider** — drag anywhere on the image to reveal the original. Both
-  panes share one geometry, so they stay pixel-aligned.
-- **Fine tuning** — blur strength, subject coverage and edge softness re-render the preview
-  server-side (debounced), so every slider changes what you see and what you download.
-- **Preview modes** — Result, Depth heatmap and Subject mask.
-- **History sidebar** — thumbnails of every processed image, click to reopen, delete or clear.
-- **Model manager** — S / B / L / H+ checkpoints with live download progress, one-click
-  activation, automatic download→load flow and startup warm-up of the best downloaded model.
-- **Local only** — images, depth maps and masks never leave the machine; they live in
-  `storage/jobs/<id>/`.
+- **Local depth estimation** with Apple Depth Pro 2 (S, B, L, and H+ checkpoints).
+- **Before/after comparison** with a draggable split control.
+- **Live previews** for the bokeh result, depth heatmap, and subject mask.
+- **Three image controls**: background blur, subject coverage, and edge softness.
+- **History** of uploaded jobs, with thumbnails and per-job deletion.
+- **Full-resolution downloads** as JPEG, plus PNG through the API.
+- **Device-aware loading**: CUDA is used when available, with a CPU fallback.
+- **No image upload to a third-party service**; photos stay on the machine running the server.
 
 ## Quick start
 
-```bash
-uv sync                       # installs FastAPI, uvicorn, torch, depth-pro-2, …
-uv run python run.py          # http://0.0.0.0:9632
-```
+Requirements:
 
-The server runs on **port 9632** (override with `PORT=…`). Open <http://localhost:9632>.
+- [uv](https://docs.astral.sh/uv/) installed
+- Python 3.12 (uv can provision it from `.python-version`)
+- Internet access on first run, to install packages and download model weights
+- A CUDA GPU is recommended for larger models, but CPU inference works
 
-Configuration is read from the environment, with an optional `.env` at the repo root:
-
-```bash
-cp .env.example .env          # then edit as needed
-```
-
-`app/config.py` calls `load_dotenv(BASE_DIR / ".env")` before reading anything, so the file
-supplies `HOST`, `PORT`, `DEFAULT_MODEL`, `DEPTH_MODELS_DIR`, `DEPTH_STORAGE_DIR`,
-`MAX_UPLOAD_BYTES` and `MAX_INFERENCE_SIDE`. Variables already exported in the shell win over the
-file, so `PORT=9000 uv run python run.py` still works.
-
-If no checkpoint is present yet, the model picker opens automatically. **S** (`DepthPro2-S`,
-~97 MB) is the default; **B** (~386 MB) trades speed for a little more detail. Weights are
-downloaded from Hugging Face into `./Models` and the shared focal-length estimator
-(`apple/DepthPro2-focal`) is fetched on first load. The default is only a preference: if that
-checkpoint is not on disk the best downloaded one is used instead.
-
-To use an existing install of the environment instead of `uv sync`:
+From the repository root:
 
 ```bash
-.venv/bin/python run.py
+uv sync
+cp .env.example .env   # optional: customise host, port, model, or paths
+uv run run.py
 ```
+
+Then open:
+
+```text
+http://localhost:9632
+```
+
+On the first launch, the UI opens the model picker. Download a checkpoint (the small `S` model is the default), wait for it to load, and then drop in an image. The shared focal-length estimator is downloaded automatically when a model is loaded.
+
+Interactive API documentation is available at `http://localhost:9632/docs`.
+
+## Using the studio
+
+1. Pick a model from the chip in the header or the modal. Bigger checkpoints resolve finer edges but need more memory and time.
+2. Upload an image by clicking the dropzone or dragging a file onto it. The default limit is 60 MB.
+3. Drag the vertical divider to compare the original with the rendered result.
+4. Switch between **Result**, **Depth**, and **Mask** above the image.
+5. Adjust the sliders:
+   - **Background blur** — strength of the out-of-focus rendering.
+   - **Subject coverage** — how much of the near depth range stays sharp. Increase it if part of your subject gets blurred.
+   - **Edge softness** — widens the transition between sharp and blurred areas.
+6. Use **Reset** to return to the defaults, or **Download** to save the current result.
+
+The sliders re-render on the server from the stored depth map. Previews are downscaled for responsiveness; the download uses the full-resolution original.
+
+## Configuration
+
+Configuration is read from the environment and a repo-root `.env` file. Copy `.env.example` to `.env` and edit it as needed.
+
+Precedence is: **exported shell variable → `.env` value → built-in default**. Relative path values resolve from the repository root.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `HOST` | `0.0.0.0` | Interface the server binds to |
+| `PORT` | `9632` | HTTP port |
+| `DEFAULT_MODEL` | `s` | Preselected checkpoint: `s`, `b`, `l`, or `h` |
+| `DEPTH_MODELS_DIR` | `Models` | Directory for downloaded weights |
+| `DEPTH_STORAGE_DIR` | `storage` | Directory for job artefacts |
+| `MAX_UPLOAD_BYTES` | `62914560` | Maximum upload size, in bytes |
+| `MAX_INFERENCE_SIDE` | `2048` | Long side of the image sent to the network |
+
+For example, to use a different port without editing `.env`:
+
+```bash
+PORT=9000 uv run run.py
+```
+
+If a setting appears stuck, check for a local `.env` before changing defaults in `app/config.py` — `.env` wins.
+
+## Available models
+
+| ID | Checkpoint | Parameters | Approx. size | Notes |
+| --- | --- | --- | --- | --- |
+| `s` | DepthPro2-S | 24M | 97 MB | Default; fastest |
+| `b` | DepthPro2-B | 97M | 386 MB | Balanced |
+| `l` | DepthPro2-L | 334M | 1.3 GB | Crisper edges |
+| `h` | DepthPro2-H | 872M | 3.5 GB | Highest quality; needs a large GPU |
+
+Weights are stored under `Models/` by default. Switching models unloads the previous checkpoint before loading the new one. At startup, the best already-downloaded model is warmed up in the background.
+
+## How it works
+
+- Uploaded files are decoded with `depth_pro_2.load_rgb`, which also estimates focal length when the image metadata provides it.
+- The image is downscaled to at most `MAX_INFERENCE_SIDE` on its long side before inference.
+- Depth Pro 2 produces a metric depth map, saved per job alongside a Turbo-coloured preview.
+- Depth is converted to disparity, robustly normalised, and turned into a smooth sharpness ramp controlled by **subject coverage** and **edge softness**.
+- The bokeh render blends five blur levels. A filled background plate prevents bright subject pixels from smearing outward as a glowing rim.
+- Masks and results are rendered on demand from the stored depth map, so slider changes do not re-run the neural network.
+
+For iPhone photos, HEIC/HEIF decoding is enabled when `pillow-heif` is installed in the environment; it is an optional extra and not required for JPG, PNG, or WebP.
+
+The frontend loads Tailwind CSS from a CDN, so an internet connection is needed for styled pages unless the script is already cached. Image processing itself does not leave the local server.
 
 ## Project layout
 
-```
+```text
 app/
-  main.py                  FastAPI factory, lifespan, static mount
-  config.py                .env loading, paths, port, model and blur defaults
-  schemas.py               Pydantic response models
+  main.py                 FastAPI app, routers, static files
+  config.py               Environment and .env configuration
+  schemas.py              API response models
   routers/
-    models.py              /api/models, download + activate
-    jobs.py                /api/jobs upload, history, mask, result, files
-    system.py              /api/system device + history stats
+    jobs.py               Upload, history, masks, previews, results
+    models.py             Model listing, download, activation
+    system.py             Device and status endpoint
   services/
-    depth_engine.py        model loading / inference (one model at a time)
-    model_manager.py       catalog, HF downloads with byte progress, activation
-    jobs.py                disk-backed job store and mask/result rendering
-    imaging.py             depth normalisation, alpha mask, blurred composite
-    container.py           shared services + DI helper
+    depth_engine.py       Model loading, inference, device handling
+    model_manager.py      Weight downloads, progress, active model
+    jobs.py               Disk-backed job store and render cache
+    imaging.py            Depth, mask, and bokeh image processing
 static/
-  index.html               Tailwind (Play CDN) markup + theme config
-  js/{app,api,models,ui}.js
-test/test_pipeline.py      smoke test for depth → mask → composite (no server)
-storage/jobs/<id>/         original.jpg, thumb.jpg, depth.npy, depth.png, mask*.png, meta.json
-Models/                    downloaded checkpoints (DepthPro2-S/B/L/H, DepthPro2-focal)
+  index.html              Single-page UI
+  js/                     Frontend modules
+Data/                     Sample photographs
+Models/                   Downloaded weights (generated, gitignored)
+storage/                  Job artefacts (generated, gitignored)
+test/main.py              Standalone Depth Pro 2 depth-map demo
+run.py                    Uvicorn entry point
 ```
 
-## API sketch
+## HTTP API
 
-| Method | Path | Purpose |
+| Method | Path | Description |
 | --- | --- | --- |
-| `GET` | `/api/models` | catalog with download/load state + device info |
-| `POST` | `/api/models/{id}/download` | start HF download (`?auto_load=true`) |
-| `POST` | `/api/models/{id}/load` | activate a downloaded checkpoint |
-| `GET` | `/api/jobs` | history, newest first |
-| `POST` | `/api/jobs` | multipart upload → depth + job metadata |
-| `GET` | `/api/jobs/{id}/mask?focus=&feather=` | RGBA sharpness mask (255 = in focus) |
-| `GET` | `/api/jobs/{id}/mask/preview` | greyscale sharpness preview |
-| `GET` | `/api/jobs/{id}/result?blur=&focus=&feather=&max=` | blurred composite; `max` downscales it (live preview), `download=false` skips the attachment header |
-| `DELETE` | `/api/jobs/{id}` | delete one job |
+| `GET` | `/api/models` | Model catalog with download/load state |
+| `POST` | `/api/models/{id}/download` | Download a checkpoint; `auto_load=true` by default |
+| `POST` | `/api/models/{id}/load` | Activate a downloaded checkpoint |
+| `GET` | `/api/system` | Device, active model, and history count |
+| `GET` | `/api/jobs` | List jobs, newest first |
+| `POST` | `/api/jobs` | Upload an image and create a job |
+| `GET` | `/api/jobs/{job_id}` | Get one job summary |
+| `DELETE` | `/api/jobs/{job_id}` | Delete one job |
+| `DELETE` | `/api/jobs` | Clear all jobs |
+| `GET` | `/api/jobs/{job_id}/original` | Stored original |
+| `GET` | `/api/jobs/{job_id}/thumbnail` | History thumbnail |
+| `GET` | `/api/jobs/{job_id}/depth` | Depth heatmap |
+| `GET` | `/api/jobs/{job_id}/mask` | Subject mask |
+| `GET` | `/api/jobs/{job_id}/mask/preview` | Greyscale mask preview |
+| `GET` | `/api/jobs/{job_id}/result` | Bokeh render |
 
-Interactive docs: <http://localhost:9632/docs>.
+Useful result query parameters: `blur` (`0–100`), `focus` (`0–1`), `feather` (`0–1`), `fmt` (`jpeg` or `png`), `max` (preview long side, `256–4096`), and `download` (`true`/`false`). For example:
 
-## Tuning the look
+```text
+/api/jobs/<job_id>/result?blur=65&focus=0.8&feather=0.1&fmt=png
+```
 
-All styling lives in Tailwind utility classes inside `static/index.html` and the small
-`static/js/*.js` templates (the Tailwind Play CDN scans DOM insertions too). Only the values that
-depend on the photo are written inline by JS: the image URLs, the `--split` variable that drives
-the compare clip, the compare box size and the slider fill gradient.
+## Standalone depth demo
 
-- `app/config.py` sets the default blur (55), subject coverage (0.80) and edge softness (0), plus
-  `MAX_BLUR_FRACTION = 0.02` — blur 100 corresponds to 2 % of the image width. The blur is applied
-  server-side, so the preview and the download scale together. `static/js/app.js` mirrors the
-  defaults so the sliders start there on every job.
-- The sharpness ramp (`imaging._sharpness`) runs in *depth* space from the nearest depth (fully
-  sharp) down to the focus plane (`1 - coverage`, fully blurred), so blur strength follows the
-  depth map: a receding surface such as a road goes gradually soft instead of staying sharp up to
-  a threshold line. Edge softness stretches the ramp towards the camera (`plane × (1 - 0.4 ×
-  feather)`), which makes the falloff even more gradual. Because the ramp lives in depth space,
-  silhouettes (where depth jumps) stay crisp.
-- The background is blurred from a *plate* with the still-sharp core replaced by a diffusion of
-  the surrounding background (`imaging._background_plate`). Blurring the photo directly would
-  smear bright subject pixels outward and leave a glowing rim around the subject.
-- The blur is a blend of five levels (sharp, 15 %, 40 %, 70 % and full radius) picked per pixel
-  by depth, so a mid-distance surface gets a genuinely softer version of itself rather than a
-  sharp/blurred double exposure. Only the levels from 40 % up blur the plate; the 15 % level
-  blurs the photo itself. Its kernel is a few pixels wide, so it needs no bleed protection, and
-  the plate is built at ~480 px — blending that 5-10× upscale over the still-sharp near field
-  reads as smeared, blocky patches on cobbles, clothing and road markings.
-- The viewer requests `/result?max=1440` for a fast preview; `JobStore` caches the last few
-  renders, and the Download button asks for the full-resolution composite.
-- `MAX_INFERENCE_SIDE` (2048 px) caps the resolution sent to the network; the mask is upscaled
-  for display, which keeps large 4K/6K photos responsive without touching the original file.
-- Subject coverage is depth-relative: raise it when near objects (hands, props) should stay
-  sharp, lower it to melt more of the scene.
-
-## Verification
+`test/main.py` is a separate script, not part of the web UI. It downloads DepthPro2-B plus the focal estimator, runs inference on `Data/img_2.jpg`, and writes a Turbo-coloured depth image to `Output/img_2_depth.png`:
 
 ```bash
-uv run python test/test_pipeline.py
+uv run python test/main.py
 ```
 
-This loads the preferred downloaded checkpoint, runs the full depth → mask → composite pipeline
-on `Data/img_2.jpg` and asserts the artefacts. It does not start the HTTP server.
+Be aware that this downloads the larger B checkpoint.
 
-> Depth Pro 2 weights are released under Apple's model licence — see the model card in
-> `Models/DepthPro2-*/README.md`.
+## Troubleshooting
+
+- **The dropzone says a model must be downloaded** — choose a checkpoint in the model modal and wait until its status is **Active**.
+- **Upload fails with “still loading” or “not downloaded”** — model downloads and loading happen in the background; wait for the header chip to turn green.
+- **Inference is slow** — the app falls back to CPU when CUDA is unavailable. Use a smaller checkpoint or a smaller `MAX_INFERENCE_SIDE`.
+- **Edges look wrong** — raise **Subject coverage** if the subject is blurred, or raise **Edge softness** for a softer transition.
+- **A setting seems ignored** — check the repo-root `.env`; it overrides values in `app/config.py`.
